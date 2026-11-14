@@ -447,7 +447,10 @@ static const struct {
     /* kCFNumberCharType */	{kCFNumberSInt8Type, 0, 0, 0, 0},
     /* kCFNumberShortType */	{kCFNumberSInt16Type, 0, 0, 1, 0},
     /* kCFNumberIntType */	{kCFNumberSInt32Type, 0, 0, 2, 0},
-#if TARGET_RT_64_BIT
+    // kCFNumberLongType is a C `long`: 8 bytes on LP64, but 4 on 64-bit Windows (LLP64). As
+    // SInt64 there, CFNumberCreate read 4 bytes past a `long` and CFNumberGetValue wrote 4 bytes
+    // past one (win-catalyst lesson #1236).
+#if TARGET_RT_64_BIT && !TARGET_OS_WIN32
     /* kCFNumberLongType */	{kCFNumberSInt64Type, 0, 0, 3, 0},
 #else
     /* kCFNumberLongType */	{kCFNumberSInt32Type, 0, 0, 2, 0},

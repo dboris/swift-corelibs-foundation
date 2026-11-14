@@ -927,18 +927,20 @@ open class NSNumber : NSValue, @unchecked Sendable {
         return int64Value != 0
     }
 
+    // Swift's Int is CFIndex-wide everywhere; a C `long` (kCFNumberLongType) is only 4 bytes on
+    // 64-bit Windows (win-catalyst lesson #1236).
     open var intValue: Int {
         var val: Int = 0
         withUnsafeMutablePointer(to: &val) { (value: UnsafeMutablePointer<Int>) -> Void in
-            CFNumberGetValue(_cfObject, kCFNumberLongType, value)
+            CFNumberGetValue(_cfObject, kCFNumberCFIndexType, value)
         }
         return val
     }
-    
+
     open var uintValue: UInt {
         var val: UInt = 0
         withUnsafeMutablePointer(to: &val) { (value: UnsafeMutablePointer<UInt>) -> Void in
-            CFNumberGetValue(_cfObject, kCFNumberLongType, value)
+            CFNumberGetValue(_cfObject, kCFNumberCFIndexType, value)
         }
         return val
     }

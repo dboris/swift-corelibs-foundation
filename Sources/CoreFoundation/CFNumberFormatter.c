@@ -489,11 +489,12 @@ CFStringRef CFNumberFormatterCreateStringWithValue(CFAllocatorRef allocator, CFN
     } else if (numberType == kCFNumberSInt64Type || numberType == kCFNumberLongLongType) {
 	FORMAT_INT(int64_t, _CFBigNumInitWithInt64)
     } else if (numberType == kCFNumberLongType || numberType == kCFNumberCFIndexType) {
-#if TARGET_RT_64_BIT
-	FORMAT_INT(int64_t, _CFBigNumInitWithInt64)
-#else
-	FORMAT_INT(int32_t, _CFBigNumInitWithInt32)
-#endif
+	// A C `long` is 4 bytes on 64-bit Windows (LLP64), where CFIndex is 8 (win-catalyst lesson #1236).
+	if ((numberType == kCFNumberLongType ? sizeof(long) : sizeof(CFIndex)) == 8) {
+	    FORMAT_INT(int64_t, _CFBigNumInitWithInt64)
+	} else {
+	    FORMAT_INT(int32_t, _CFBigNumInitWithInt32)
+	}
     } else if (numberType == kCFNumberSInt32Type || numberType == kCFNumberIntType) {
 	FORMAT_INT(int32_t, _CFBigNumInitWithInt32)
     } else if (numberType == kCFNumberSInt16Type || numberType == kCFNumberShortType) {
@@ -752,8 +753,11 @@ Boolean CFNumberFormatterGetValueFromString(CFNumberFormatterRef formatter, CFSt
 	}
 	break;
     case kCFNumberSInt32Type: case kCFNumberIntType:
+    // A C `long` is 4 bytes on 64-bit Windows (LLP64), where CFIndex is 8 (win-catalyst lesson #1236).
 #if !TARGET_RT_64_BIT
     case kCFNumberLongType: case kCFNumberCFIndexType:
+#elif TARGET_OS_WIN32
+    case kCFNumberLongType:
 #endif
 	if (INT32_MIN <= dreti && dreti <= INT32_MAX) {
 	    *(int32_t *)valuePtr = (int32_t)dreti;
@@ -761,8 +765,10 @@ Boolean CFNumberFormatterGetValueFromString(CFNumberFormatterRef formatter, CFSt
 	}
 	break;
     case kCFNumberSInt64Type: case kCFNumberLongLongType:
-#if TARGET_RT_64_BIT
+#if TARGET_RT_64_BIT && !TARGET_OS_WIN32
     case kCFNumberLongType: case kCFNumberCFIndexType:
+#elif TARGET_RT_64_BIT
+    case kCFNumberCFIndexType:
 #endif
 	if (INT64_MIN <= dreti && dreti <= INT64_MAX) {
 	    *(int64_t *)valuePtr = (int64_t)dreti;
