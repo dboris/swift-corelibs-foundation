@@ -1364,7 +1364,11 @@ static struct {
     {"APPLE_FRAMEWORKS_ROOT", NULL},
     {"IPHONE_SIMULATOR_ROOT", NULL},
 #if !DEPLOYMENT_RUNTIME_OBJC
-    {"HOME", NULL},
+    // WinCatalyst: NOT "HOME", as the comment above says. A value cached here is the one the
+    // process had when CF loaded, and Android's APK host can only set HOME later (from a JNI
+    // call, after every library constructor ran): CF kept answering bionic's passwd home,
+    // "/data" for an app uid, for NSHomeDirectory(), `~` and CF's Android preferences
+    // directory, while the search paths (which read HOME) were the app's files dir.
     {"XDG_DATA_HOME", NULL},
     {"XDG_CONFIG_HOME", NULL},
     {"XDG_DATA_DIRS", NULL},
