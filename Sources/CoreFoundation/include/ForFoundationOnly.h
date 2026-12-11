@@ -630,6 +630,10 @@ CF_CROSS_PLATFORM_EXPORT Boolean _CFURLInitAbsoluteURLWithBytes(CFURLRef url, co
 CF_EXPORT Boolean _CFRunLoopFinished(CFRunLoopRef rl, CFStringRef mode);
 CF_EXPORT CFTypeRef _CFRunLoopGet2(CFRunLoopRef rl);
 CF_EXPORT Boolean _CFRunLoopIsCurrent(CFRunLoopRef rl);
+#if TARGET_OS_LINUX
+// The descriptor the run loop sleeps on in a mode (its epoll set); see CFRunLoop.c. Linux/Android only.
+CF_EXPORT int _CFRunLoopGetModeWaitDescriptor(CFRunLoopRef rl, CFStringRef modeName);
+#endif
 
 CF_EXPORT CFIndex _CFStreamInstanceSize(void);
 CF_EXPORT void _CFReadStreamInitialize(CFReadStreamRef readStream);

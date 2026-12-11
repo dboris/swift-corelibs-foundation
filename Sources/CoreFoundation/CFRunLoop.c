@@ -2684,6 +2684,31 @@ static Boolean __CFRunLoopDoTimers(CFRunLoopRef rl, CFRunLoopModeRef rlm, uint64
 }
 
 
+#if TARGET_OS_LINUX
+// WinCatalyst (the Android host): the descriptor this run loop sleeps on in `modeName` -- the mode's
+// epoll set, which holds the run loop's wake-up port (CFRunLoopWakeUp, a signalled source's wake),
+// its timer port and its source1 ports. It is readable exactly when a run of the mode would find
+// work, so a host whose thread belongs to another event loop (Android's Looper) can watch it and run
+// the mode only then, instead of polling it every frame. The libdispatch main-queue port is NOT in
+// it (CF adds that only while the main run loop is actually waiting): watch
+// _dispatch_get_main_queue_handle_4CF() beside it. A run of the mode with a zero timeout reads ONE
+// ready descriptor, so the set may stay readable across one such run. The mode is created if it
+// does not exist yet; the descriptor lives as long as the run loop. -1 on error.
+CF_EXPORT int _CFRunLoopGetModeWaitDescriptor(CFRunLoopRef rl, CFStringRef modeName) {
+    CHECK_FOR_FORK();
+    if (!rl || !modeName || modeName == kCFRunLoopCommonModes) return -1;
+    __CFRunLoopLock(rl);
+    CFRunLoopModeRef rlm = __CFRunLoopCopyMode(rl, modeName, true);
+    __CFRunLoopUnlock(rl);
+    if (!rlm) return -1;
+    __CFRunLoopModeLock(rlm);
+    int fd = rlm->_portSet;
+    __CFRunLoopModeUnlock(rlm);
+    CFRelease(rlm);
+    return fd;
+}
+#endif
+
 CF_EXPORT Boolean _CFRunLoopFinished(CFRunLoopRef rl, CFStringRef modeName) {
     CHECK_FOR_FORK();
     CFRunLoopModeRef rlm;
