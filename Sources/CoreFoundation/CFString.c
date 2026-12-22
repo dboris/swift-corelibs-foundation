@@ -7585,13 +7585,14 @@ static Boolean __CFStringAppendFormatCore(CFMutableStringRef outputString, CFStr
                         break;
                     case CFFormatPointerType:
                     case CFFormatDummyPointerType:
-#if TARGET_OS_WIN32
                         // The MSVC runtime's %p is sixteen upper-case digits and no 0x
-                        // (`000001D2C3A4B5F0`); Darwin's, and glibc's, is 0x and lower-case hex
-                        // with no padding (`0x1d2c3a4b5f0`, `0x0`) -- every `<Class: 0x...>`
+                        // (`000001D2C3A4B5F0`); Darwin's is 0x and lower-case hex with no
+                        // padding (`0x1d2c3a4b5f0`, `0x0`) -- every `<Class: 0x...>`
                         // -description is spelled with it. Print that, and let the spec's own
-                        // width and `-` flag place it as a string.
-                        if (CFFormatPointerType == specs[curSpec].type && idx > 0 && 'p' == formatBuffer[idx - 1]) {
+                        // width and `-` flag place it as a string. glibc agrees except for
+                        // NULL, which it prints as `(nil)`.
+                        if ((TARGET_OS_WIN32 || NULL == values[specs[curSpec].mainArgNum].value.pointerValue) &&
+                            CFFormatPointerType == specs[curSpec].type && idx > 0 && 'p' == formatBuffer[idx - 1]) {
                             char pointerText[2 + 16 + 1];
                             snprintf(pointerText, sizeof(pointerText), "0x%llx",
                                      (unsigned long long)(uintptr_t)values[specs[curSpec].mainArgNum].value.pointerValue);
@@ -7599,7 +7600,6 @@ static Boolean __CFStringAppendFormatCore(CFMutableStringRef outputString, CFStr
                             SNPRINTF(const char *, pointerText)
                             break;
                         }
-#endif
                         SNPRINTF(void *, values[specs[curSpec].mainArgNum].value.pointerValue)
                         break;
 
