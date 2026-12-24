@@ -972,6 +972,9 @@ struct __CFRunLoop {
     _Atomic(uint8_t) _fromTSD;
     Boolean _perCalloutARP;
     CFLock_t _timerTSRLock;
+#if TARGET_OS_LINUX
+    Boolean _hostSleeps;                // WinCatalyst: see _CFRunLoopGetModeWaitDescriptor
+#endif
 };
 
 /* Bit 0 of the base reserved bits is used for stopped state */
@@ -2694,13 +2697,22 @@ static Boolean __CFRunLoopDoTimers(CFRunLoopRef rl, CFRunLoopModeRef rlm, uint64
 // _dispatch_get_main_queue_handle_4CF() beside it. A run of the mode with a zero timeout reads ONE
 // ready descriptor, so the set may stay readable across one such run. The mode is created if it
 // does not exist yet; the descriptor lives as long as the run loop. -1 on error.
+//
+// From the first call on, CFRunLoopWakeUp of this loop is never ignored. CF drops one outside a run,
+// and from the moment a run wakes until it looks at its sources again, because its own next sleep is
+// always after another look. The host sleeps with no such look, so a dropped wake was a lost one: a
+// source another thread signalled (-performSelectorOnMainThread:) stayed unserved until something
+// else woke the thread. The port is also written once here, for a wake dropped before this call.
 CF_EXPORT int _CFRunLoopGetModeWaitDescriptor(CFRunLoopRef rl, CFStringRef modeName) {
     CHECK_FOR_FORK();
     if (!rl || !modeName || modeName == kCFRunLoopCommonModes) return -1;
     __CFRunLoopLock(rl);
     CFRunLoopModeRef rlm = __CFRunLoopCopyMode(rl, modeName, true);
+    Boolean first = rlm && !rl->_hostSleeps;
+    if (first) rl->_hostSleeps = true;
     __CFRunLoopUnlock(rl);
     if (!rlm) return -1;
+    if (first) CFRunLoopWakeUp(rl);
     __CFRunLoopModeLock(rlm);
     int fd = rlm->_portSet;
     __CFRunLoopModeUnlock(rlm);
@@ -3343,6 +3355,12 @@ SInt32 CFRunLoopRunSpecific(CFRunLoopRef rl, CFStringRef modeName, CFTimeInterva
             __CFRunLoopModeUnlock(currentMode);
             CFRelease(currentMode);
         }
+#if TARGET_OS_LINUX
+        // Nothing to serve, so the wake is spent; left in the port, it would keep the descriptor a
+        // host sleeps on readable (_CFRunLoopGetModeWaitDescriptor).
+        eventfd_t spent;
+        if (rl->_hostSleeps) (void)eventfd_read(rl->_wakeUpPort, &spent);
+#endif
 	__CFRunLoopUnlock(rl);
 	return kCFRunLoopRunFinished;
     }
@@ -3421,7 +3439,11 @@ void CFRunLoopWakeUp(CFRunLoopRef rl) {
 
     // This lock is crucial to ignorable wakeups, do not remove it.
     __CFRunLoopLock(rl);
-    if (__CFRunLoopIsIgnoringWakeUps(rl)) {
+    Boolean ignore = __CFRunLoopIsIgnoringWakeUps(rl);
+#if TARGET_OS_LINUX
+    ignore = ignore && !rl->_hostSleeps;
+#endif
+    if (ignore) {
         __CFRunLoopUnlock(rl);
         return;
     }
